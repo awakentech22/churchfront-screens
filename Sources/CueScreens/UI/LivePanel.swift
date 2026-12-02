@@ -88,35 +88,158 @@ struct PropsTool: View {
     var store = Store.shared
     var live = Live.shared
     @State private var collection: UUID?
+    @State private var editing: UUID?
+    @State private var deleting: Prop?
+    @Environment(\.openSettings) private var openSettings
+
     var body: some View {
         let current = store.show.propCollections.first { $0.id == collection }
+        HStack(spacing: 10) {
+            Caps("Overlays").help("Logos, bugs, lower thirds and other graphics that sit over the slide on every screen whose look shows overlays.")
+            Spacer()
+            Button(action: add) { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)) }
+                .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help("Make a new overlay")
+            Button {
+                UserDefaults.standard.set(2, forKey: "itemsSettingsTab")
+                UserDefaults.standard.set(SettingsView.Page.items.rawValue, forKey: "settingsPage")
+                openSettings()
+            } label: { Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .semibold)) }
+                .buttonStyle(.plain).foregroundStyle(Signal.inkMuted).help("Edit every overlay in Settings")
+        }
+        .padding(.top, 4).padding(.bottom, 8)
         CollectionBar(noun: "overlays", path: \.propCollections, selected: $collection).padding(.bottom, 6)
+        if store.show.props.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("No overlays yet. An overlay is a graphic over the slide: a logo in the corner, a social handle, a lower third.")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                Button("New Overlay", action: add)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
             ForEach(Array(CollectionBar.visible(store.show.props, in: current).enumerated()), id: \.element.id) { i, p in
                 let on = live.props.contains(p.id)
-                Button { live.perform(.toggleProp(p.id)) } label: {
-                    VStack(spacing: 4) {
-                        CanvasFit(background: .black) {
-                            ZStack(alignment: .topLeading) {
-                                ForEach(p.elements) { ElementView(element: $0, theme: store.defaultTheme, useThemeBox: false) }
-                            }
-                            .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
+                // A tile, not a Button: a Button kept the mouse, so the overlay could never be dragged onto a
+                // slide. A click shows or hides it, as the timer and message tiles work.
+                VStack(spacing: 4) {
+                    CanvasFit(background: .black) {
+                        ZStack(alignment: .topLeading) {
+                            ForEach(p.elements) { ElementView(element: $0, theme: store.defaultTheme, useThemeBox: false) }
                         }
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .overlay(alignment: .topLeading) { if current != nil { CollectionNumber(n: i + 1).padding(4) } }
-                        Text(p.name).font(Brand.font(11, .semibold))
+                        .frame(width: canvasSize.width, height: canvasSize.height, alignment: .topLeading)
                     }
-                    .padding(6)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Brand.refresh.opacity(0.25) : Brand.raised))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Brand.refresh : .clear, lineWidth: 2))
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    // The picture is drawn full size and scaled down; left to take the mouse itself it
+                    // kept the tile from being picked up, so a drag onto a slide never started.
+                    .allowsHitTesting(false)
+                    .overlay(alignment: .topLeading) { if current != nil { CollectionNumber(n: i + 1).padding(4) } }
+                    Text(p.name).font(Brand.font(11, .semibold))
                 }
-                .buttonStyle(.plain)
-                .help(on ? "Showing now. Click to take this overlay off the screens" : "Show this overlay on the screens")
-                .contextMenu { CollectionMembership(path: \.propCollections, itemID: p.id) }
-                .slideCommand(SlideCommand(title: p.name, actions: [.toggleProp(p.id)]))
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 8).fill(on ? Brand.refresh.opacity(0.25) : Brand.raised))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Brand.refresh : .clear, lineWidth: 2))
+                .contentShape(RoundedRectangle(cornerRadius: 8))
+                // Dropped on a slide it shows the overlay, so a looping slide never takes it down again.
+                .slideCommand(SlideCommand(title: p.name, actions: [.showProp(p.id)]))
+                .onTapGesture { live.perform(.toggleProp(p.id)) }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { live.perform(.toggleProp(p.id)) }
+                .help(on ? "Showing now. Click to take this overlay off the screens. Right-click to edit it" : "Show this overlay on the screens. Right-click to edit it")
+                .contextMenu {
+                    Button("Edit…") { editing = p.id }
+                    Button("Duplicate") { store.editShow { $0.duplicateOverlay(p.id) } }
+                    Divider()
+                    CollectionMembership(path: \.propCollections, itemID: p.id)
+                    Divider()
+                    Button("Delete…", role: .destructive) { deleting = p }
+                }
             }
         }
         if !store.show.props.isEmpty { dragHint.padding(.top, 6) }
+        Color.clear.frame(height: 0)
+            .sheet(item: Binding(get: { editing.map(IDBox.init) }, set: { editing = $0?.id })) { box in OverlayEditorSheet(propID: box.id) }
+            .confirmationDialog("Delete the overlay \u{201C}\(deleting?.name ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+                Button("Delete", role: .destructive) { if let d = deleting { store.deleteOverlay(d.id) }; deleting = nil }
+            } message: {
+                Text(live.props.contains(deleting?.id ?? UUID())
+                     ? "It is showing now and comes off the screens. Edit > Undo brings it back."
+                     : "Edit > Undo brings it back.")
+            }
+    }
+
+    private func add() {
+        var id = UUID()
+        store.editShow { id = $0.addOverlay(in: collection) }
+        editing = id
+    }
+}
+
+/// Picks the countdown that takes an overlay down when it reaches 0:00, or none.
+struct OverlayClearTimerPicker: View {
+    var propID: UUID
+    var store = Store.shared
+
+    var body: some View {
+        let countdowns = store.show.timers.filter { $0.kind != .elapsed }
+        HStack(spacing: 8) {
+            Picker("Take it down when", selection: Binding(get: { store.show.overlayClearTimer(propID) },
+                                                           set: { t in store.editShow { $0.setOverlayClearTimer(propID, timer: t) } })) {
+                Text("No timer").tag(UUID?.none)
+                ForEach(countdowns) { Text("\($0.name) reaches 0:00").tag(UUID?.some($0.id)) }
+            }
+            .fixedSize()
+            .disabled(countdowns.isEmpty)
+            if countdowns.isEmpty {
+                Text("Make a countdown timer first.").font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle)
+            }
+        }
+        .help("When the countdown runs out, the overlay comes off every screen")
+    }
+}
+
+/// Edits one overlay in a sheet from the Overlays panel: its name, how long it stays up,
+/// and its boxes on the slide canvas.
+struct OverlayEditorSheet: View {
+    var propID: UUID
+    var store = Store.shared
+    @Environment(\.dismiss) private var dismiss
+
+    private var binding: Binding<Prop>? {
+        guard let i = store.show.props.firstIndex(where: { $0.id == propID }) else { return nil }
+        return Binding(get: { store.show.props.indices.contains(i) ? store.show.props[i] : Prop(name: "") },
+                       set: { v in store.editShow { if $0.props.indices.contains(i) { $0.props[i] = v } } })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let p = binding {
+                HStack(spacing: 12) {
+                    TextField("Name", text: p.name).textFieldStyle(.roundedBorder).font(Signal.sans(15, .semibold)).frame(maxWidth: 320)
+                    Spacer()
+                    Button(Live.shared.props.contains(propID) ? "Take it off" : "Show it now") { Live.shared.perform(.toggleProp(propID)) }
+                }
+                HStack(spacing: 8) {
+                    Toggle("Clears itself after", isOn: Binding(get: { p.wrappedValue.autoClear != nil }, set: { p.wrappedValue.autoClear = $0 ? 15 : nil }))
+                        .toggleStyle(.checkbox)
+                    if p.wrappedValue.autoClear != nil {
+                        TextField("", value: Binding(get: { p.wrappedValue.autoClear ?? 15 }, set: { p.wrappedValue.autoClear = max(1, $0) }), format: .number).frame(width: 50)
+                        Text("seconds").foregroundStyle(.secondary)
+                    }
+                }
+                OverlayClearTimerPicker(propID: propID)
+                Text("Add text, a shape or media with the toolbar, then drag the boxes where they go on the 1920 by 1080 screen. Anything left empty shows the slide underneath.")
+                    .font(Signal.sans(11)).foregroundStyle(Signal.inkSubtle).fixedSize(horizontal: false, vertical: true)
+                ScrollView { PropCanvasEditor(prop: p) }
+            } else {
+                Text("That overlay was deleted.")
+            }
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20).frame(width: 820, height: 720)
     }
 }
 

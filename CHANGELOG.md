@@ -5,6 +5,18 @@ All notable changes to Churchfront Screens are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+- Overlays panel: a + button makes a new overlay and opens its editor; right-click an overlay to edit, duplicate
+  or delete it (a delete asks first, takes a showing overlay off the screens, and Edit > Undo brings it back).
+  The panel explains overlays when there are none, and its settings button opens the Overlays editor in Settings.
+- Show overlay and Hide overlay steps, beside the old on-or-off toggle. An overlay dragged onto a slide now shows
+  it, so a looping announcement that returns to that slide keeps the overlay up instead of taking it down.
+- An overlay can be taken down when a countdown reaches 0:00, chosen in the overlay's editor. It is stored as a
+  cue on that timer, so the timer's cue list shows it too.
+
+### Fixed
+- Overlays can be dragged onto slides and into macros again: the tile was a button, which kept the mouse.
+
 ## 0.2.0 - 2026-12-01
 
 ### Added

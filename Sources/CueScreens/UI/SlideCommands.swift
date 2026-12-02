@@ -125,7 +125,7 @@ struct CommandChip: View {
         switch a {
         case .startTimer, .stopTimer, .resetTimer: "timer"
         case .macro: "bolt.fill"
-        case .toggleProp: "square.on.square"
+        case .toggleProp, .showProp, .hideProp: "square.on.square"
         case .showMessage, .hideMessage: "text.bubble"
         case .stageMessage, .hideStageMessage: "person.wave.2"
         case .setLook: "rectangle.3.group"
@@ -154,7 +154,9 @@ extension Action {
         case .stopTimer(let id): return "Stop " + (s.timers.first { $0.id == id }?.name ?? "timer")
         case .resetTimer(let id): return "Reset " + (s.timers.first { $0.id == id }?.name ?? "timer")
         case .macro(let id): return s.macros.first { $0.id == id }?.name ?? "Macro"
-        case .toggleProp(let id): return "Overlay " + (s.props.first { $0.id == id }?.name ?? "")
+        case .toggleProp(let id): return "Overlay " + (s.props.first { $0.id == id }?.name ?? "") + " on or off"
+        case .showProp(let id): return "Show " + (s.props.first { $0.id == id }?.name ?? "overlay")
+        case .hideProp(let id): return "Hide " + (s.props.first { $0.id == id }?.name ?? "overlay")
         case .showMessage(let id, _): return "Message " + (s.messages.first { $0.id == id }?.name ?? "")
         case .setLook(let id): return "Look " + (s.looks.first { $0.id == id }?.name ?? "")
         case .setStageLayout(let screen, let id):
@@ -322,7 +324,7 @@ extension Action {
         case .pauseMedia, .resumeMedia: .media
         case .playAudioPlaylist, .nextTrack, .stopAudio: .music
         case .startTimer, .stopTimer, .resetTimer: .timer
-        case .toggleProp, .showMessage, .hideMessage, .stageMessage, .hideStageMessage: .overlay
+        case .toggleProp, .showProp, .hideProp, .showMessage, .hideMessage, .stageMessage, .hideStageMessage: .overlay
         case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup, .wait: .navigate
         case .macro: .macro
         case .sendMIDI, .sendTCP, .sendUDP, .sendOSC, .sendRossTalk, .http: .control

@@ -43,7 +43,7 @@ extension Action {
         // MIDI goes to a port set up on this Mac (a network MIDI session is one the operator made in Audio MIDI Setup).
         case .sendMIDI: return nil
         case .next, .previous, .nextItem, .previousItem, .triggerSlide, .triggerPlaylistItem, .triggerGroup,
-             .clearAll, .clear, .clearToLogo, .setLook, .setStageLayout, .macro, .toggleProp, .showMessage,
+             .clearAll, .clear, .clearToLogo, .setLook, .setStageLayout, .macro, .toggleProp, .showProp, .hideProp, .showMessage,
              .hideMessage, .stageMessage, .hideStageMessage, .startTimer, .stopTimer, .resetTimer, .playMedia,
              .canvasMedia, .spanCanvas, .playAudioPlaylist, .nextTrack, .stopAudio, .pauseMedia, .resumeMedia,
              .wait, .showMode:

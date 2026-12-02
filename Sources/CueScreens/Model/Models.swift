@@ -952,6 +952,8 @@ enum Action: Codable, Hashable {
     case setStageLayout(screen: UUID?, layout: UUID)   // a stage layout on one stage screen, or every one (nil)
     case macro(UUID)
     case toggleProp(UUID)
+    case showProp(UUID)                         // puts the overlay up, and leaves it up if it already is (a looping slide)
+    case hideProp(UUID)                         // takes the overlay down if it is up
     case showMessage(UUID, [String: String])
     case hideMessage
     case stageMessage(String)
@@ -993,6 +995,8 @@ enum Action: Codable, Hashable {
         case .setStageLayout(_, let id): "Stage: \(Store.shared.show.stageLayouts.first { $0.id == id }?.name ?? "layout")"
         case .macro: "Run macro"
         case .toggleProp: "Toggle overlay"
+        case .showProp: "Show overlay"
+        case .hideProp: "Hide overlay"
         case .showMessage: "Show message"
         case .hideMessage: "Hide message"
         case .stageMessage(let s): "Stage message: \(s)"

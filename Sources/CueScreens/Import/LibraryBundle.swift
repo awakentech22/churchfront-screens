@@ -98,7 +98,7 @@ enum LibraryBundle {
                     if let m = store.show.macros.first(where: { $0.id == id }) {
                         if seen.insert(m.id).inserted { payload.macros.append(m); takeActions(m.actions, at: "Macro \(m.name)") }
                     } else { r.notes.append("\(where_): Run macro points at a macro no longer in the library.") }
-                case .toggleProp(let id):
+                case .toggleProp(let id), .showProp(let id), .hideProp(let id):
                     if let x = store.show.props.first(where: { $0.id == id }), seen.insert(id).inserted { payload.props.append(x) }
                 case .showMessage(let id, _):
                     if let x = store.show.messages.first(where: { $0.id == id }), seen.insert(id).inserted { payload.messages.append(x) }
@@ -468,7 +468,7 @@ enum LibraryBundle {
     /// The library things an action points at that travel in the file.
     private static func references(_ a: Action) -> [UUID] {
         switch a {
-        case .triggerSlide(let id, _), .triggerPlaylistItem(let id, _, _), .macro(let id), .toggleProp(let id),
+        case .triggerSlide(let id, _), .triggerPlaylistItem(let id, _, _), .macro(let id), .toggleProp(let id), .showProp(let id), .hideProp(let id),
              .showMessage(let id, _), .startTimer(let id), .stopTimer(let id), .resetTimer(let id), .playAudioPlaylist(let id):
             return [id]
         default: return []
@@ -498,8 +498,14 @@ enum LibraryBundle {
         case .macro(let id):
             if let to = idMap[id] ?? (show.macros.contains { $0.id == id } ? id : nil) { return (.macro(to), nil) }
             return (a, missing("its macro"))
-        case .toggleProp(let id):
-            if let to = idMap[id] ?? (show.props.contains { $0.id == id } ? id : nil) { return (.toggleProp(to), nil) }
+        case .toggleProp(let id), .showProp(let id), .hideProp(let id):
+            if let to = idMap[id] ?? (show.props.contains { $0.id == id } ? id : nil) {
+                switch a {
+                case .showProp: return (.showProp(to), nil)
+                case .hideProp: return (.hideProp(to), nil)
+                default: return (.toggleProp(to), nil)
+                }
+            }
             return (a, missing("its overlay"))
         case .showMessage(let id, let v):
             if let to = idMap[id] ?? (show.messages.contains { $0.id == id } ? id : nil) { return (.showMessage(to, v), nil) }

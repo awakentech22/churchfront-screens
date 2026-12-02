@@ -166,6 +166,20 @@ final class Live {
         return pl.items.indices.first(where: holds)
     }
 
+    /// Puts an overlay up, and takes it down again after its own time when it has one.
+    private func putUp(prop id: UUID) {
+        props.insert(id)
+        if let secs = Store.shared.show.props.first(where: { $0.id == id })?.autoClear, secs > 0 {
+            let shown = Date()
+            propShownAt[id] = shown
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(secs * 1_000_000_000))
+                // Only if it is still the same showing, not one put up again since.
+                if self.propShownAt[id] == shown { self.props.remove(id) }
+            }
+        }
+    }
+
     func perform(_ action: Action, source: String = "operator") {
         log("\(source): \(action.title)")
         // Changes that don't come from a slide use the show's transitions.
@@ -237,18 +251,11 @@ final class Live {
         case .macro(let id):
             if let m = store.show.macros.first(where: { $0.id == id }) { lastMacroID = id; if m.moment { momentID = id }; run(m.actions) }
         case .toggleProp(let id):
-            if props.contains(id) { props.remove(id) } else {
-                props.insert(id)
-                if let secs = store.show.props.first(where: { $0.id == id })?.autoClear, secs > 0 {
-                    let shown = Date()
-                    propShownAt[id] = shown
-                    Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: UInt64(secs * 1_000_000_000))
-                        // Only if it is still the same showing, not one put up again since.
-                        if self.propShownAt[id] == shown { self.props.remove(id) }
-                    }
-                }
-            }
+            if props.contains(id) { props.remove(id) } else { putUp(prop: id) }
+        case .showProp(let id):
+            if !props.contains(id) { putUp(prop: id) }
+        case .hideProp(let id):
+            props.remove(id)
         case .showMessage(let id, let values):
             if let def = store.show.messages.first(where: { $0.id == id }) {
                 message = LiveMessage(id: id, text: def.render(values))

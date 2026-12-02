@@ -707,7 +707,7 @@ struct MacrosSettings: View {
                      + [("Next track", .nextTrack), ("Stop music", .stopAudio)], add)
             addGroup("Clear", [("Clear all", .clearAll), ("Clear to logo", .clearToLogo)] + Layer.allCases.map { ("Clear \($0.title.lowercased())", Action.clear($0)) }, add)
             addGroup("Slides", [("Next slide", .next), ("Previous slide", .previous), ("Next playlist item", .nextItem), ("Previous playlist item", .previousItem)], add)
-            addGroup("Overlays", s.props.map { ("Overlay \($0.name)", Action.toggleProp($0.id)) }, add)
+            addGroup("Overlays", s.props.flatMap { [("Show \($0.name)", Action.showProp($0.id)), ("Hide \($0.name)", Action.hideProp($0.id)), ("Toggle \($0.name)", Action.toggleProp($0.id))] }, add)
             addGroup("Timers", s.timers.flatMap { [("Start \($0.name)", Action.startTimer($0.id)), ("Reset \($0.name)", Action.resetTimer($0.id))] }, add)
             addGroup("Media", [("Pause media", .pauseMedia), ("Resume media", .resumeMedia), ("Hide message", .hideMessage), ("Hide stage message", .hideStageMessage), ("Wait 1 second", .wait(1))], add)
             addGroup("Other macros", s.macros.filter { $0.id != m.wrappedValue.id }.map { ($0.name, Action.macro($0.id)) }, add)
@@ -744,7 +744,7 @@ struct MacrosSettings: View {
 
 struct ItemsSettings: View {
     var store = Store.shared
-    @State private var tab = 0
+    @AppStorage("itemsSettingsTab") private var tab = 0     // the Overlays panel opens this on Overlays
     var body: some View {
         VStack {
             Picker("", selection: $tab) { Text("Timers").tag(0); Text("Messages").tag(1); Text("Overlays").tag(2) }
@@ -798,7 +798,7 @@ struct ItemsSettings: View {
                     }
                 }
             default:
-                MasterDetail(title: "a prop", items: store.showBinding.props, name: \.name, make: { Prop(name: "New Prop") }) { $p in
+                MasterDetail(title: "an overlay", items: store.showBinding.props, name: \.name, make: { Prop(name: store.show.unusedOverlayName("New Overlay")) }) { $p in
                     VStack(alignment: .leading, spacing: 10) {
                         TextField("Name", text: $p.name).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
                         HStack(spacing: 8) {
@@ -809,6 +809,7 @@ struct ItemsSettings: View {
                                 Text("seconds").foregroundStyle(.secondary)
                             }
                         }
+                        OverlayClearTimerPicker(propID: p.id)
                         PropCanvasEditor(prop: $p)
                     }
                 }

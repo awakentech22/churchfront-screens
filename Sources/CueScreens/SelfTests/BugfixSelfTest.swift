@@ -41,6 +41,7 @@ enum BugfixSelfTest {
             editModeChanges(check)
             await securityGuards(check)
             await compatibility(check)
+            await overlayManagement(check)
             r["failed"] = r.filter { ($0.value as? Bool) == false }.map(\.key).sorted()
             Store.shared.saveNow()
             if let d = try? JSONSerialization.data(withJSONObject: r, options: [.prettyPrinted, .sortedKeys]) {
@@ -1000,5 +1001,66 @@ enum BugfixSelfTest {
         store.editShow { s in s.control = keep; s.macros = keepMacros; s.macroCollections = keepCollections; s.playlists = keepPlaylists }
     }
 
+
+    // The Overlays panel makes, copies and deletes overlays, and a delete takes a live one off.
+    private static func overlayManagement(_ check: (String, Bool) -> Void) async {
+        let store = Store.shared, live = Live.shared
+        let saved = store.show
+        var col = ItemCollection(name: "Test overlays")
+        store.editShow { $0.propCollections.append(col) }
+        var a = UUID(), b = UUID()
+        store.editShow { a = $0.addOverlay(in: col.id); b = $0.addOverlay() }
+        let names = store.show.props.filter { [a, b].contains($0.id) }.map(\.name)
+        check("overlayAddUniqueNames", Set(names).count == 2 && names.allSatisfy { $0.hasPrefix("New Overlay") })
+        check("overlayAddIntoCollection", store.show.propCollections.first { $0.id == col.id }?.items == [a])
+
+        store.editShow { if let i = $0.props.firstIndex(where: { $0.id == a }) { $0.props[i].elements = [.init(text: "Welcome")] } }
+        var copy: UUID?
+        store.editShow { copy = $0.duplicateOverlay(a) }
+        let original = store.show.props.first { $0.id == a }, dup = store.show.props.first { $0.id == copy }
+        check("overlayDuplicate", dup != nil && dup?.elements.first?.text == "Welcome"
+              && dup?.elements.first?.id != original?.elements.first?.id
+              && store.show.propCollections.first { $0.id == col.id }?.items == [a, copy!])
+
+        // A slide that shows an overlay keeps it up when it fires again (a loop back to the first slide).
+        live.perform(.showProp(b)); live.perform(.showProp(b))
+        check("overlayShowStaysUp", live.props.contains(b))
+        live.perform(.hideProp(b)); live.perform(.hideProp(b))
+        check("overlayHideStaysDown", !live.props.contains(b))
+        live.perform(.toggleProp(b)); let toggledOn = live.props.contains(b); live.perform(.toggleProp(b))
+        check("overlayToggleStillToggles", toggledOn && !live.props.contains(b))
+
+        // A countdown takes an overlay down when it reaches zero, and only the chosen countdown does.
+        let tA = TimerDef(name: "Overlay test A", kind: .countdown, duration: 1, allowsOverrun: false)
+        let tB = TimerDef(name: "Overlay test B", kind: .countdown, duration: 60)
+        store.editShow { $0.timers += [tA, tB]; $0.setOverlayClearTimer(b, timer: tB.id); $0.setOverlayClearTimer(b, timer: tA.id) }
+        check("overlayClearTimerMoves", store.show.overlayClearTimer(b) == tA.id
+              && store.show.timers.first { $0.id == tB.id }?.cues.isEmpty == true)
+        live.perform(.showProp(b)); live.perform(.startTimer(tA.id))
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        check("overlayClearsAtZero", !live.props.contains(b))
+        store.editShow { $0.setOverlayClearTimer(b, timer: nil) }
+        check("overlayClearTimerOff", store.show.overlayClearTimer(b) == nil && store.show.timers.first { $0.id == tA.id }?.cues.isEmpty == true)
+        live.perform(.stopTimer(tA.id))
+
+        live.perform(.toggleProp(a))
+        // Undo keeps only the operator's own changes, a burst at a time: wait out the burst, delete as the operator.
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        // A click is its own undo group; here nothing ends the run loop's group, so the test closes one itself.
+        let u = store.undoManager
+        while u.groupingLevel > 0 { u.endUndoGrouping() }
+        u.beginUndoGrouping()
+        Store.withTestActing { store.deleteOverlay(a) }
+        u.endUndoGrouping()
+        col = store.show.propCollections.first { $0.id == col.id } ?? col
+        check("overlayDeleteRemoves", !store.show.props.contains { $0.id == a } && !col.items.contains(a))
+        check("overlayDeleteTakesOff", !live.props.contains(a))
+        store.undo()
+        check("overlayDeleteUndoes", store.show.props.contains { $0.id == a })
+
+        store.show = saved
+        store.showChanged()
+    }
 }
 #endif
+

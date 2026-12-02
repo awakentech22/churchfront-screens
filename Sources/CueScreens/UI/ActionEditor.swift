@@ -46,7 +46,11 @@ struct AddActionMenu: View {
                 Button("Clear to logo") { add(.clearToLogo) }
                 if let l = store.show.looks.first { Button("Change look") { add(.setLook(l.id)) } }
                 if let l = store.show.stageLayouts.first { Button("Stage layout") { add(.setStageLayout(screen: nil, layout: l.id)) } }
-                if let p = store.show.props.first { Button("Toggle prop") { add(.toggleProp(p.id)) } }
+                if let p = store.show.props.first {
+                    Button("Show overlay") { add(.showProp(p.id)) }
+                    Button("Hide overlay") { add(.hideProp(p.id)) }
+                    Button("Toggle overlay") { add(.toggleProp(p.id)) }
+                }
                 if let m = store.show.messages.first { Button("Show message") { add(.showMessage(m.id, [:])) } }
                 Button("Hide message") { add(.hideMessage) }
                 Button("Stage message") { add(.stageMessage("Two minutes")) }
@@ -131,6 +135,14 @@ struct ActionEditor: View {
             }.labelsHidden()
         case .toggleProp(let id):
             Picker("", selection: Binding(get: { id }, set: { action = .toggleProp($0) })) {
+                ForEach(store.show.props) { Text($0.name).tag($0.id) }
+            }.labelsHidden()
+        case .showProp(let id):
+            Picker("", selection: Binding(get: { id }, set: { action = .showProp($0) })) {
+                ForEach(store.show.props) { Text($0.name).tag($0.id) }
+            }.labelsHidden()
+        case .hideProp(let id):
+            Picker("", selection: Binding(get: { id }, set: { action = .hideProp($0) })) {
                 ForEach(store.show.props) { Text($0.name).tag($0.id) }
             }.labelsHidden()
         case .showMessage(let id, let values):
